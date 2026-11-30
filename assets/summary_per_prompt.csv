@@ -1,0 +1,10 @@
+prompt,BoN_mean,BoN_std,SES(CEM)_mean,SES(CEM)_std,SES-GNN_mean,SES-GNN_std
+A black colored car.,27.4487,0.3297,28.4302,0.9025,28.811,1.016
+An orange colored sandwich.,34.0601,0.3253,34.4043,0.4136,34.6948,0.6452
+A red colored dog.,31.6284,0.156,31.9092,0.3045,32.1924,0.5833
+A photo of a wine glass on a wooden table.,31.8481,0.6843,32.8345,1.2777,33.3203,0.754
+"A cat wearing a small hat, studio lighting.",35.5225,0.8053,35.8398,0.6297,35.8105,0.5498
+A blue backpack on the left of a yellow umbrella.,34.0796,0.3698,35.0024,1.078,34.8901,0.8793
+Four apples arranged in a row on a marble counter.,32.6392,1.0113,33.147,1.0589,33.5498,1.57
+"A ceramic teapot shaped like an elephant, warm morning light.",36.2622,0.6284,36.8896,1.0504,36.5381,1.0118
+"An astronaut riding a horse on Mars, photorealistic.",35.7593,0.4359,36.1816,0.8605,36.6968,0.8322

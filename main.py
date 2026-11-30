@@ -29,7 +29,6 @@ from models import CLIPReward, SD15Generator, TaskEvaluator
 DEFAULT_PROMPTS = [
     "A black colored car.",
     "An orange colored sandwich.",
-    "A stack of 3 plates. A blue plate is on the top, a green plate is in the middle, a blue plate is on the bottom.",
     "A red colored dog.",
     "A photo of a wine glass on a wooden table.",
     "A cat wearing a small hat, studio lighting.",
