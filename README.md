@@ -43,7 +43,7 @@ Because 2D Haar DWT preserves spatial locality, the 256-D search vector $u$ maps
 | **SES(CEM)** | 33.85 ± 2.63 | 34.34 | +0.60 | 68.9% |
 | **SES-GNN (Ours)** | **34.06 ± 2.51** | **34.41** | **+0.81** | **76.7%** |
 
-> *Note on per-prompt behavior:* `SES-GNN` performs better than `SES(CEM)` on 7/9 prompts.
+> *Note on per-prompt behavior:* `SES-GNN` performs better than `SES(CEM)` on 6/9 prompts.
 
 ### Scaling Curves
 
@@ -55,6 +55,14 @@ Because 2D Haar DWT preserves spatial locality, the 256-D search vector $u$ maps
 ![Per-Prompt Scaling Curves](assets/scaling_curves_per_prompt.png)
 
 </details>
+
+### Qualitative Comparison
+
+Visual comparison under the same initial seed (`seed = 51`, 20-step DPM, `NRE = 200`), illustrating improved prompt alignment without over-saturation or structural artifacts.
+
+<p align="center">
+  <img src="assets/qualitative_seed_43.png" width="95%" alt="Qualitative Comparison">
+</p>
 
 ---
 
