@@ -1,22 +1,30 @@
-"""Algorithm registry for clean selection via CLI or scripts."""
-from functools import partial
-from .base import SearchResult
-from .best_of_n import best_of_n
-from .cem import ses_cem, ses_progressive
-from .cma_es import ses_cma
-from .saea_gnn import ses_gnn
+"""Algorithm registry for unified SOP and MOP optimizers."""
+from algorithms.base import BaseOptimizer
+from algorithms.best_of_n import BoNOptimizer
+from algorithms.cem import CEMOptimizer
+from algorithms.cma_es import CMAOptimizer
+from algorithms.nsga2 import NSGA2Optimizer
+
+
+def _make_cma_full(dim: int, n_obj: int = 1, seed: int = 0, **kwargs):
+    return CMAOptimizer(dim=dim, n_obj=n_obj, seed=seed, diag=False, **kwargs)
+
+
+def _make_cma_diag(dim: int, n_obj: int = 1, seed: int = 0, **kwargs):
+    return CMAOptimizer(dim=dim, n_obj=n_obj, seed=seed, diag=True, **kwargs)
+
 
 ALGORITHMS = {
-    "BoN": best_of_n,
-    "SES(CEM)": ses_cem,
-    "SES-CMA": partial(ses_cma, diagonal=False),
-    "SES-CMA-diag": partial(ses_cma, diagonal=True),
-    "SES-Progressive": ses_progressive,
-    "SES-GNN": ses_gnn,
+    "bon": BoNOptimizer,
+    "cem": CEMOptimizer,
+    "cma": _make_cma_full,
+    "cma_diag": _make_cma_diag,
+    "nsga2": NSGA2Optimizer,
 }
 
 
-def get_algorithm(name: str):
-    if name not in ALGORITHMS:
-        raise ValueError(f"Unknown method '{name}'. Available: {list(ALGORITHMS.keys())}")
-    return ALGORITHMS[name]
+def build_optimizer(name: str, dim: int, n_obj: int = 1, seed: int = 0, **kwargs) -> BaseOptimizer:
+    key = name.lower()
+    if key not in ALGORITHMS:
+        raise ValueError(f"Unknown algorithm '{name}'. Available: {list(ALGORITHMS.keys())}")
+    return ALGORITHMS[key](dim=dim, n_obj=n_obj, seed=seed, **kwargs)

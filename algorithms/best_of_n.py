@@ -1,23 +1,14 @@
-"""Baseline inference-time scaling algorithms."""
+"""Best-of-N (random search) optimizer supporting both SOP and MOP."""
 import numpy as np
-from .base import SearchResult
+
+from algorithms.base import BaseOptimizer
 
 
-def best_of_n(
-    objective, shape, budget=200, seed=0, verbose=False, **_kwargs
-) -> SearchResult:
-    """Best-of-N (random search) over i.i.d. Gaussian noises."""
-    rng = np.random.default_rng(seed)
-    best_s, best_x = -np.inf, None
-    history = []
+class BoNOptimizer(BaseOptimizer):
+    is_multi_objective = True
 
-    for n_eval in range(1, budget + 1):
-        x = rng.standard_normal(shape)
-        s = objective(x)
-        if s > best_s:
-            best_s, best_x = s, x
-        history.append((n_eval, best_s))
+    def ask(self, n: int) -> np.ndarray:
+        return self.rng.standard_normal((n, self.dim))
 
-    if verbose:
-        print(f"[BoN] NRE={budget:4d}  best={best_s:.4f}", flush=True)
-    return SearchResult(best_x0=best_x, best_score=best_s, history=history)
+    def tell(self, X: np.ndarray, Y: np.ndarray) -> None:
+        pass
