@@ -57,7 +57,7 @@ To prevent selection leakage, MOP solutions (`Knee`, `Max-IR`, `Max-HPS`) are se
 ![SOP vs MOP Trade-off Overview](assets/phase2/ir_hps_analysis_overview.png)
 
 <p align="center">
-  <img src="assets/phase2/gallery_A_red_car_and_a_white_sheep.png" width="98%" alt="Qualitative Comparison: A red car and a white sheep">
+  <img src="assets/phase2/gallery_clean.png" width="98%" alt="Qualitative Comparison">
 </p>
 
 ---
