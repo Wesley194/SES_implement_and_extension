@@ -1,67 +1,63 @@
-# Spectral Evolution Search (SES): Implementation & Surrogate-Assisted Extensions
+# Multi-Objective Spectral Evolution Search (MO-SES)
 
-> **Status: Ongoing Research Project**  
-> An unofficial PyTorch implementation of *Spectral Evolution Search : Efficient Inference-Time Scaling for Reward-Aligned Image Generation* (published  in ICML 2026) (SES) for inference-time alignment of diffusion models, extended with lightweight online surrogate modeling (**SES-GNN**) under strict evaluation budgets (`NRE = 200`).
-
----
-
-## 1. Overview & Motivation
-
-Inference-time scaling for text-to-image diffusion models optimizes the initial latent noise $x_0 \sim \mathcal{N}(0, I)$ to maximize a black-box reward (e.g., CLIP alignment) without modifying model weights. Standard evolutionary search in the full SD v1.5 latent space ($4 \times 64 \times 64 = 16{,}384$ dimensions) is sample-inefficient under tight compute budgets.
-
-Following SES, this repository restricts search to the 3-level Haar DWT low-frequency approximation subband $LL_3 \in \mathbb{R}^{4 \times 8 \times 8}$ (**256 dimensions**), keeping all high-frequency detail bands fixed per seed. On top of this subspace, we investigate **Surrogate-Assisted Evolutionary Algorithms (SAEA)** to accelerate convergence and improve sample efficiency within 200 reward evaluations.
-
-### Key Findings So Far
-* **Lightweight Grid GNN Surrogate (`SES-GNN`) improves win rate and mid-budget efficiency:** Across 9 prompts × 10 seeds with 20-step DPM-Solver++ on SD v1.5, `SES-GNN` achieves an **76.67% win rate vs. Best-of-N** (compared to 70.0% for `SES(CEM)`), perfrom better `SES(CEM)` on **7/9 prompts**, and reduces variance across seeds.
-* **Negative Result — Coarse-to-Fine Schedules (`SES-Progressive`):** Progressive level scheduling (`level 4 → 3`) underperforms fixed `level = 3` under `NRE = 200` (`33.69` vs. `34.38`), as overly restrictive early dimensions limit structural exploration within 20 generations.
-* **Identified Failure Mode:** On complex multi-attribute spatial prompts, greedy top-$k$ surrogate pre-screening can cause premature local convergence compared to unscreened CEM. Addressing this via uncertainty-aware acquisition is the focus of our next iteration.
+> **Status: Active Research Project (v2 — Multi-Objective & 5-Reward Framework)**  
+> A re-implementation of *Spectral Evolution Search (SES)*, extended to Multi-Objective, gradient-free, inference-time alignment of text-to-image diffusion models under tight evaluation budgets (`NRE = 200`).
+>
+> **Research Evolution:** For our earlier **Phase 1 Single-Objective Study** ( runs on `SES-GNN`, `SES-CMA`, and `SES-Progressive` negative results), see [`docs/phase1.md`](docs/phase1.md).
 
 ---
 
-## 2. Method: `SES-GNN`
+## 1. Motivation & Core Idea
 
-Because 2D Haar DWT preserves spatial locality, the 256-D search vector $u$ maps directly to an $8 \times 8$ spatial grid where each node represents a local low-frequency region:
+Optimizing initial latent noise $x_0 \sim \mathcal{N}(0, I)$ at inference time aligns diffusion outputs without fine-tuning model weights. However, our earlier single-objective study and follow-up diagnostics revealed two core bottlenecks under tight budgets (`NRE = 200`):
 
-* **Graph Representation:** $N = 64$ nodes connected by a fixed 4-neighbor grid adjacency matrix with self-loops ($\tilde{A} = D^{-1/2} A D^{-1/2}$). Each node carries a **6-D feature vector**: 4 latent channel coefficients plus normalized 2D spatial coordinates $(y, x) \in [-1, 1]^2$ to break spatial symmetry for positional prompts.
-* **Architecture (`GridGNNSurrogate`, 4,577 parameters):** `Linear(6→32)` $\to$ 2 residual GCN layers (`hidden_dim=32`, `LayerNorm`, `SiLU`, `Dropout=0.15`) $\to$ `Mean + Max` global readout (`64-D`) $\to$ 2-layer MLP head outputting a scalar ranking logit.
-* **Online Training & Pre-screening:** Trained online from the evaluation archive using **RankNet pairwise ranking loss** (`softplus(-(s_i - s_j))` for all pairs with $y_i > y_j + 10^{-4}$). After 20 warm-up evaluations, each CEM iteration samples 100 candidates and selects the top-8 predicted scores (exploitation) plus 2 random candidates (exploration) for true diffusion evaluation.
+* **Single-Objective Reward Hacking:** Optimizing one scalar reward (e.g., CLIP or Aesthetic alone) causes severe cross-metric degradation—dropping prompt subjects, distorting anatomy, or collapsing visual quality.
+
+This codebase extends low-frequency Haar DWT search ($LL_3 \in \mathbb{R}^{4 \times 8 \times 8}$, 256-D) into a **Surrogate-Assisted Multi-Objective Evolutionary Algorithm (SA-MOEA)** paired with a **unified 5-reward, zero-leakage evaluation pipeline**.
 
 ---
 
-## 3. Experimental Results
+## 2. Key Technical Contributions
 
-### Setup
-* **Model & Reward:** Stable Diffusion v1.5 (20-step DPM-Solver++, CFG = 7.5, $512 \times 512$) + `openai/clip-vit-large-patch14`
-* **Budget & Space:** `NRE = 200`, `pop_size = 10`, `elite_size = 5`, fixed Haar DWT `level = 3` ($D = 256$, shared high-frequency base noise per seed)
-* **Evaluation:** 9 diverse prompts (color binding, spatial relations, counting, composition) × 10 seeds ($n = 90$ runs per method)
+* **Norm-Preserving Latin Hypercube Sampling (LHS) in DWT Subspace:** Replaces pure Gaussian random initialization with stratified LHS in the low-frequency approximation band to improve early hypersphere coverage.
+* **Multi-Objective Pareto Optimization (`NSGA-II`) + Knee Selection:** Jointly optimizes complementary human-preference objectives (`ImageReward + HPSv2`) via variation operators, recovering a full Pareto front (`Max-IR`, `Knee`, `Max-HPS`) within a single `200-NRE` run.
+* **Online Pairwise-Ranking Surrogates (`GNN` & `CNN` Rankers):** Trains lightweight spatial ranking surrogates online from evaluated noise-score pairs to pre-screen $10\times$ oversampled offspring before diffusion denoising.
+* **Unified 5-Reward & Zero-Leakage Statistical Pipeline (`models.py`, `analyze.py`):**
+  * Evaluates every generated sample across **CLIP**, **LAION Aesthetic v2**, **PickScore v1**, **ImageReward v1.0**, and **HPSv2 (v2.1)** (with runtime compatibility shims supporting legacy BLIP modules under `transformers >= 5.0`).
+  * Automates exact $O(N \log N)$ 2D Hypervolume calculation, paired Wilcoxon signed-rank tests, win rates, zero-leakage cross-reward tables, and per-prompt visual galleries.
 
-### Overall Performance (`NRE = 200`, 20-step DPM)
+---
 
-| Method | Mean ± Std | Median | $\Delta$ vs. BoN | Win Rate vs. BoN |
-| :--- | :---: | :---: | :---: | :---: |
-| **BoN** (Random Search) | 33.25 ± 2.66 | 33.81 | — | — |
-| **SES(CEM)** | 33.85 ± 2.63 | 34.34 | +0.60 | 68.9% |
-| **SES-GNN (Ours)** | **34.06 ± 2.51** | **34.41** | **+0.81** | **76.7%** |
+## 3. Experimental Highlights (`NRE = 200`, SD v1.5)
 
-> *Note on per-prompt behavior:* `SES-GNN` performs better than `SES(CEM)` on 6/9 prompts.
+Pilot benchmark on a stratified 5-prompt DrawBench subset × 5 paired seeds (`25 runs` per configuration, 20-step DPM-Solver++, `CFG = 7.5`).
 
-### Scaling Curves
+### A. Multi-Objective Alignment (`ImageReward + HPSv2`) — Zero-Leakage 5-Reward Evaluation
+To prevent selection leakage, MOP solutions (`Knee`, `Max-IR`, `Max-HPS`) are selected **strictly** on the optimization targets (`ImageReward`, `HPSv2`) and evaluated on all  metrics (`ImageReward`, `HPSv2`, `CLIP`, `Aesthetic`, `PickScore`):
 
-![Inference-Time Scaling Curve](assets/scaling_curve.png)
+| Method | Selection | ImageReward ↑ | HPSv2 ↑ | CLIP (unseen) ↑ | Aesthetic (unseen) ↑ | PickScore (unseen) ↑ |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `CEM + Random` (SOP-IR) | Best | **1.847** | 30.03 | 28.96 | 5.53 | 22.70 |
+| `CEM + Random` (SOP-HPS) | Best | 1.578 | **32.44** | 28.79 | **5.64** | **22.97** |
+| `BoN + Random` | - | 1.699 | 31.23 | 28.69 | 5.52 | 22.79 |
+| **`NSGA-II + LHS`** | **Knee** | **1.727** | 32.12 | 28.90 | 5.57 | **22.92** |
+| **`NSGA-II + GNN-Rank + LHS`** | **Knee** | 1.716 | **32.24** | **29.27** | 5.49 | 22.86 |
+| `NSGA-II + GNN-Rank + LHS` | Max-IR | 1.832 | 30.56 | 29.39 | 5.53 | 22.58 |
+| `NSGA-II + GNN-Rank + LHS` | Max-HPS | 1.616 | 32.40 | 29.18 | 5.52 | 22.83 |
 
-<details>
-<summary>Per-prompt scaling curves (9 prompts × 10 seeds)</summary>
+### Key Takeaways
 
-![Per-Prompt Scaling Curves](assets/scaling_curves_per_prompt.png)
+* **Single-run trade-off:** A single `200-NRE` NSGA-II run nearly matches the endpoints of two separate single-objective CEM runs, while its Knee Point avoids the sharp secondary-metric drop seen in single-objective search.
+* **Outperforms Best-of-N:** Both NSGA-II variants clearly beat `BoN` on the optimization targets (`+0.88` to `+1.00` on Knee `HPSv2`) while staying broadly competitive across the three held-out metrics (`CLIP`, `Aesthetic`, `PickScore`).
+* **Current limitations:** Targeting `ImageReward + HPSv2` noticeably reduces the visual artifacts we observed under `CLIP + Aesthetic`, though minor limb and object-scale issues from SD v1.5 remain. Adding `GNN-Rank` boosts `HPSv2` and held-out `CLIP`, but greedy pre-screening can occasionally cause premature convergence, leaving plain `NSGA-II + LHS` slightly ahead on held-out `Aesthetic` and `PickScore`.
 
-</details>
 
-### Qualitative Comparison
+### Visual Overview
 
-Visual comparison under the same initial seed (`seed = 51`, 20-step DPM, `NRE = 200`), illustrating improved prompt alignment without over-saturation or structural artifacts.
+![SOP vs MOP Trade-off Overview](assets/phase2/ir_hps_analysis_overview.png)
 
 <p align="center">
-  <img src="assets/qualitative_seed_43.png" width="95%" alt="Qualitative Comparison">
+  <img src="assets/phase2/gallery_A_red_car_and_a_white_sheep.png" width="98%" alt="Qualitative Comparison: A red car and a white sheep">
 </p>
 
 ---
@@ -70,14 +66,16 @@ Visual comparison under the same initial seed (`seed = 51`, 20-step DPM, `NRE = 
 
 ```text
 .
-├── algorithms/
-│   ├── __init__.py          # Algorithm registry
-│   ├── bon.py               # Best-of-N baseline
-│   ├── ses_cem.py           # Standard SES with Cross-Entropy Method
-│   ├── ses_cma.py           # CMA-ES / Sep-CMA-ES 
-│   └── saea_gnn.py          # GNNSurrogate + online RankNet pre-screening
-│   └── ses_progressive.py   # Coarse-to-fine 
-├── spaces.py                # 2D Haar DWT LowFreqSpace wrapper
-├── models.py                # SD v1.5 + CLIP evaluation pipeline
-├── main.py                  # Experiment runner
-└── analyze.py               # Aggregation, win-rate statistics, and plotting
+├── main.py                           # Unified CLI for SOP / MOP experiments across benchmarks
+├── engine.py                         # Optimization loop (LHS/random init, surrogate pre-screening, logging)
+├── models.py                         # SD v1.5 / LCM-LoRA generator & 5-reward evaluator
+├── spaces.py                         # 2D Haar DWT low-frequency subspace parameterization
+├── algorithms/                       # Black-box optimizers (BoN, CEM, NSGA-II, etc.)
+├── surrogates/                       # Online pairwise-ranking surrogates (GNN / CNN rankers)
+├── analyze.py                        # Exact 2D HV, paired Wilcoxon tests, CSV exports, and galleries
+├── docs/
+│   └── phase1_single_objective.md    # Archived Phase 1 SOP study (9 prompts × 10 seeds, ablations)
+└── assets/
+    ├── phase2/                       # Multi-objective trade-off plots & visual galleries
+    └── phase1/                       # Phase 1 scaling curves & qualitative comparisons
+
